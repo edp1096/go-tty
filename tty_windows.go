@@ -336,10 +336,13 @@ func (tty *TTY) readRune() (rune, int, error) {
 				tty.rs = []rune{0x5b, 0x33, 0x7e}
 				return rune(0x1b), 1, nil
 			case 0x70, 0x71, 0x72, 0x73: // F1,F2,F3,F4
-				tty.rs = []rune{0x5b, 0x4f, rune(vk) - 0x20}
+				tty.rs = []rune{'O', 'P' + rune(vk-0x70)}
 				return rune(0x1b), 1, nil
-			case 0x074, 0x75, 0x76, 0x77: // F5,F6,F7,F8
-				tty.rs = []rune{0x5b, 0x31, rune(vk) - 0x3f, 0x7e}
+			case 0x74: // F5
+				tty.rs = []rune{'[', '1', '5', '~'}
+				return rune(0x1b), 1, nil
+			case 0x75, 0x76, 0x77: // F6,F7,F8
+				tty.rs = []rune{'[', '1', '7' + rune(vk-0x75), '~'}
 				return rune(0x1b), 1, nil
 			case 0x78, 0x79: // F9,F10
 				tty.rs = []rune{0x5b, 0x32, rune(vk) - 0x48, 0x7e}
