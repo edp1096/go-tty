@@ -268,6 +268,10 @@ func (tty *TTY) readRune() (rune, int, error) {
 				return rune(kr.unicodeChar), 1, nil
 			}
 			vk := kr.virtualKeyCode
+			if seq := functionKeySequence(vk, kr.controlKeyState); seq != nil {
+				tty.rs = seq[1:]
+				return seq[0], 1, nil
+			}
 			if kr.controlKeyState&ctrlPressed != 0 {
 				switch vk {
 				case 0x21: // ctrl-page-up
@@ -335,26 +339,50 @@ func (tty *TTY) readRune() (rune, int, error) {
 			case 0x2e: // delete
 				tty.rs = []rune{0x5b, 0x33, 0x7e}
 				return rune(0x1b), 1, nil
-			case 0x70, 0x71, 0x72, 0x73: // F1,F2,F3,F4
-				tty.rs = []rune{'O', 'P' + rune(vk-0x70)}
-				return rune(0x1b), 1, nil
-			case 0x74: // F5
-				tty.rs = []rune{'[', '1', '5', '~'}
-				return rune(0x1b), 1, nil
-			case 0x75, 0x76, 0x77: // F6,F7,F8
-				tty.rs = []rune{'[', '1', '7' + rune(vk-0x75), '~'}
-				return rune(0x1b), 1, nil
-			case 0x78, 0x79: // F9,F10
-				tty.rs = []rune{0x5b, 0x32, rune(vk) - 0x48, 0x7e}
-				return rune(0x1b), 1, nil
-			case 0x7a, 0x7b: // F11,F12
-				tty.rs = []rune{0x5b, 0x32, rune(vk) - 0x47, 0x7e}
-				return rune(0x1b), 1, nil
 			}
 			return 0, 0, nil
 		}
 	}
 	return 0, 0, nil
+}
+
+// functionKeySequence returns the xterm sequence for F1-F12, or nil for other keys.
+func functionKeySequence(vk word, state dword) []rune {
+	const (
+		vkF1  = 0x70
+		vkF5  = 0x74
+		vkF12 = 0x7b
+	)
+	if vk < vkF1 || vk > vkF12 {
+		return nil
+	}
+
+	// xterm encodes modifiers as one plus a bit mask of Shift, Alt and Ctrl.
+	modifier := '1'
+	if state&shiftPressed != 0 {
+		modifier++
+	}
+	if state&altPressed != 0 {
+		modifier += 2
+	}
+	if state&ctrlPressed != 0 {
+		modifier += 4
+	}
+
+	// F1-F4 switch from SS3 to CSI when a modifier is held.
+	if vk < vkF5 {
+		final := 'P' + rune(vk-vkF1)
+		if modifier == '1' {
+			return []rune{'\x1b', 'O', final}
+		}
+		return []rune{'\x1b', '[', '1', ';', modifier, final}
+	}
+
+	code := [...]string{"15", "17", "18", "19", "20", "21", "23", "24"}[vk-vkF5]
+	if modifier == '1' {
+		return []rune("\x1b[" + code + "~")
+	}
+	return []rune("\x1b[" + code + ";" + string(modifier) + "~")
 }
 
 func (tty *TTY) close() error {
